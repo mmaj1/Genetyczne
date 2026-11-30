@@ -23,8 +23,11 @@ ASSETS = OUT / 'materialy'
 RACE_DIR = ROOT / 'wyniki/eksperymenty/race_20261115_173237_803615'
 CLOSURE_DIR = ROOT / 'wyniki/eksperymenty/closure_20261115_173238_202521'
 DATE = '15 listopada 2026'
-RACE = json.loads((RACE_DIR / 'dane.json').read_text())
-CLOSURE = json.loads((CLOSURE_DIR / 'dane.json').read_text())
+RACE = json.loads((RACE_DIR / 'dane.json').read_text(encoding='utf-8'))
+CLOSURE = json.loads((CLOSURE_DIR / 'dane.json').read_text(encoding='utf-8'))
+# Dłuższe przebiegi tworzy dokumentacja/narzedzia/dlugie_przebiegi.py.
+LONG = json.loads((ASSETS / 'dlugi_przebieg.json').read_text(encoding='utf-8'))
+LONG_CLOSURE = json.loads((ASSETS / 'dluga_blokada.json').read_text(encoding='utf-8'))
 
 
 def num(value, digits=1):
@@ -470,7 +473,9 @@ def build_main():
     h2(d, 'Zapisane przykłady opisane w dokumentacji')
     table(d, ['Przypadek', 'Warunki i dane'], [
         ('Wyścig', 'Mapa Pułapka najbliższego sąsiada, 6 punktów pożywienia, ziarno 12, 20 mrówek, 100 iteracji, standardowe α β ρ.'),
-        ('Blokada', 'Mapa Zablokowana droga, 7 punktów pożywienia, ziarno 11, 50 iteracji przed i 50 po zamknięciu odcinka 3–4.')], [4, 12.8])
+        ('Blokada', 'Mapa Zablokowana droga, 7 punktów pożywienia, ziarno 11, 50 iteracji przed i 50 po zamknięciu odcinka 3–4.'),
+        ('Dłuższy przebieg', f"Losowa mapa {LONG['n_food']} punktów pożywienia (ziarno mapy {LONG['map_seed']}, ACO {LONG['aco_seed']}), 20 mrówek, {LONG['iterations']} iteracji, standardowe α β ρ."),
+        ('Dłuższa blokada', f"Losowa mapa {LONG_CLOSURE['n_food']} punktów (ziarno mapy {LONG_CLOSURE['map_seed']}, ACO {LONG_CLOSURE['aco_seed']}), {LONG_CLOSURE['warmup']} iteracji przed i {LONG_CLOSURE['after']} po zamknięciu najdłuższego odcinka najlepszej trasy.")], [4, 12.8])
     para(d, 'Wykresy na kolejnych stronach pochodzą z raportów zapisanych 15 listopada 2026. Długości są w jednostkach planszy. Czasy odnoszą się do jednego uruchomienia na użytym komputerze; drobne wartości mikrosekundowe są szczególnie wrażliwe na narzut i obciążenie systemu.')
     para(d, 'Podsumowanie zapisuje podsumowanie.png, wyniki.csv i dane.json, a wyścig także postep_aco.csv. JSON zawiera mapę, blokady, parametry, ziarno i przebieg. Brak wartości jest zapisywany jako null zamiast błędnej liczby 0. Każdy eksport ma osobny katalog w wyniki/eksperymenty/.')
 
@@ -484,7 +489,17 @@ def build_main():
             'Zamknięcie po iteracji 50. Pierwsze obejście powstało w iteracji 51; późniejsze obliczenia dalej skracały trasę.',
             'Przebieg długości trasy przed i po zamknięciu drogi tabela wyników oraz stara i nowa trasa na mapie')
 
-    page(d, '13 Interpretacja wyników i weryfikacja')
+    page(d, '13 Dłuższy przebieg na większej mapie', wide=True)
+    picture(d, ASSETS / 'dlugi_przebieg.png', 9.7,
+            f"Jedno uruchomienie na {LONG['n_food']} punktach. Gruba linia to najlepsza trasa dotąd; cienkie linie i pasmo pokazują trasy mrówek w każdej iteracji. Oś pionowa jest przybliżona.",
+            'Przebieg najlepszej długości trasy oraz średniej i rozrzutu tras mrówek w 400 iteracjach z poziomami najbliższego sąsiada i 2-opt')
+
+    page(d, '14 Dłuższa blokada na większej mapie', wide=True)
+    picture(d, ASSETS / 'dluga_blokada.png', 9.7,
+            f"Zamknięcie po iteracji {LONG_CLOSURE['warmup']}. Pierwsze obejście w iteracji {LONG_CLOSURE['first_detour_iteration']}, potem kolejne skrócenia trasy przy zachowanym feromonie.",
+            'Przebieg długości tras przed i po zamknięciu najdłuższego odcinka na mapie z 50 punktami oraz stara i nowa trasa')
+
+    page(d, '15 Interpretacja wyników i weryfikacja')
     results = RACE['results']
     table(d, ['Metoda', 'Długość', 'Nadwyżka', 'Czas obliczeń'],
           [(r['name'], num(r['length']), num(r['gap'], 2) + '%', num(r['seconds'] * 1000, 3) + ' ms') for r in results],
@@ -496,6 +511,12 @@ def build_main():
         ('Pierwsze dopuszczalne obejście', first[0], num(first[1])),
         ('Najlepszy wynik na końcu próby', CLOSURE['current_iteration'], num(CLOSURE['length']))], [9, 3, 4.8], numeric=(1, 2))
     para(d, f"Pierwsze obejście znaleziono po {CLOSURE['found_after']} nowej iteracji, w czasie obliczeń {num(CLOSURE['recovery_seconds'] * 1000, 3)} ms. Jego długość {num(first[1])} była większa od późniejszego wyniku {num(CLOSURE['length'])}. Szybka adaptacja nie oznacza natychmiastowego odzyskania najlepszej jakości. Stara trasa po zamknięciu odcinka nie jest już dopuszczalnym konkurentem.")
+    h2(d, 'Dłuższe przebiegi')
+    lh = LONG['history']
+    found = next(h['iteration'] for h in lh if h['best_so_far'] == LONG['best_length'])
+    para(d, f"Na mapach z aplikacji kolonia osiąga optimum po 1–2 iteracjach, więc wykres to jeden skok i płaska linia. Na mapie {LONG['n_food']} punktów najlepsza trasa spada z {num(lh[0]['best_so_far'])} po pierwszej iteracji do {num(lh[49]['best_so_far'])} po 50. i {num(LONG['best_length'])} w iteracji {found}. Najbliższy sąsiad daje {num(LONG['nn_length'])}, a 2-opt {num(LONG['two_opt_length'])}. Średnia mrówek pozostaje wyraźnie powyżej rekordu ({num(lh[-1]['iter_mean'])} w ostatniej iteracji): mrówki dalej losują różne trasy, choć rekord długo się nie zmienia.")
+    lc, w = LONG_CLOSURE['history'], LONG_CLOSURE['warmup']
+    para(d, f"W dłuższej blokadzie najlepsza trasa przed zamknięciem miała {num(LONG_CLOSURE['old_length'])}. Pierwsze obejście w iteracji {LONG_CLOSURE['first_detour_iteration']} miało {num(LONG_CLOSURE['first_detour_length'])}, a na końcu próby {num(LONG_CLOSURE['length'])}; 2-opt na zmienionej mapie dał {num(LONG_CLOSURE['two_opt_length'])}. Średnia mrówek spadła z {num(lc[w - 1]['iter_mean'])} tuż przed zamknięciem do {num(lc[-1]['iter_mean'])} na końcu, bo feromon coraz mocniej skupia kolonię na nowej trasie. Oba przebiegi to pojedyncze uruchomienia, a nie średnie z serii.")
     h2(d, 'Sprawdzenie zachowania programu')
     para(d, 'Aktualny zestaw obejmuje 18 testów. Sprawdzają one zakaz przejścia przez blokadę przy β = 0, zapis rzeczywistych szans, pauzę i krok, aktualizację feromonu po wszystkich podróżach, zmianę liczby mrówek, reset scenariuszy, pierwszy moment obejścia oraz wyścig na mapie o znanym optimum i mapie bez cyklu.')
     para(d, 'Osobny skrypt narzedzia/sprawdz_interfejs.py uruchamia Pygame bez okna, wysyła zdarzenia kliknięć i klawiatury oraz zapisuje zrzuty. Sprawdza wybór mrówki, scenariusze, kliknięcie blokady, wyścig i eksport. Testy stanu nie zastępują wizualnej kontroli płynności na docelowym komputerze.')
@@ -504,12 +525,12 @@ def build_main():
                 'Dłuższy budżet ACO i inne parametry mogą zmienić porównanie. Animacyjny krok nie wyrównuje nakładu pracy metod.',
                 'Stary feromon może ułatwić lub utrudnić adaptację. Samo jego zachowanie nie gwarantuje szybszej trasy dobrej jakości.'])
 
-    page(d, '14 Wnioski odtworzenie i źródła')
+    page(d, '16 Wnioski odtworzenie i źródła')
     h2(d, 'Co projekt pokazuje')
     para(d, 'Najważniejszym wynikiem projektu jest możliwość połączenia reguł matematycznych z obserwowalnym zachowaniem kolonii. Użytkownik może prześledzić rzeczywisty losowy wybór, zobaczyć narastanie preferencji tras, porównać metody na jednej mapie i zmierzyć reakcję na zmianę problemu. Taka forma pozwala wyjaśnić zarówno zalety poszukiwania opartego na feromonie, jak i jego ograniczenia.')
     h2(d, 'Jak odtworzyć sprawdzenie')
-    code(d, 'python3 -m unittest discover -s tests -v\npython3 narzedzia/sprawdz_interfejs.py\npython3 narzedzia/demo_eksperymenty.py\npython3 porownanie.py --szybko')
-    para(d, 'Pierwsze polecenie sprawdza zachowanie modelu, drugie przepływy interfejsu, trzecie tworzy dwa kompletne przykłady raportów, a czwarte uruchamia skróconą serię badań. Czasy przy ponownym wykonaniu będą inne; porównywanie długości wymaga tych samych współrzędnych, parametrów, ziarna i budżetu.')
+    code(d, 'python3 -m unittest discover -s tests -v\npython3 narzedzia/sprawdz_interfejs.py\npython3 narzedzia/demo_eksperymenty.py\npython3 dokumentacja/narzedzia/dlugie_przebiegi.py\npython3 porownanie.py --szybko')
+    para(d, 'Pierwsze polecenie sprawdza zachowanie modelu, drugie przepływy interfejsu, trzecie tworzy dwa kompletne przykłady raportów, czwarte odtwarza dłuższe przebiegi z rozdziałów 13 i 14, a piąte uruchamia skróconą serię badań. Czasy przy ponownym wykonaniu będą inne; porównywanie długości wymaga tych samych współrzędnych, parametrów, ziarna i budżetu.')
     h2(d, 'Kierunki dalszych prac')
     para(d, 'Kolejne rozszerzenia można oceniać przez większe zbiory map, więcej niezależnych uruchomień i rozrzut wyników zamiast samych średnich. W badaniu blokad warto osobno zapisywać nieosiągnięcie progu w limicie. Rozszerzeniem algorytmicznym mogłoby być połączenie ACO z lokalnym 2-opt; wymagałoby to osobnego wariantu porównania i ponownego pomiaru kosztu.')
     h2(d, 'Literatura')
@@ -519,7 +540,7 @@ def build_main():
     link(d, 'DOI 10.1287/opre.6.6.791', 'https://doi.org/10.1287/opre.6.6.791')
     h2(d, 'Materiały projektu')
     para(d, 'Opis implementacji oparto na algorytmy.py, mrowisko/symulacja.py, wyscig.py, eksperyment.py, interfejs.py i porownanie.py. Warunki użycia zawiera README.md, a decyzje o rozdzieleniu animacji i wyścigu zapisano w docs/adr/.')
-    code(d, 'wyniki/eksperymenty/race_20261115_173237_803615/dane.json\nwyniki/eksperymenty/closure_20261115_173238_202521/dane.json')
+    code(d, 'wyniki/eksperymenty/race_20261115_173237_803615/dane.json\nwyniki/eksperymenty/closure_20261115_173238_202521/dane.json\ndokumentacja/aktualna/materialy/dlugi_przebieg.json\ndokumentacja/aktualna/materialy/dluga_blokada.json')
     para(d, 'Wartości liczbowe i ilustracje na stronach wyników pochodzą z powyższych zapisów. Objaśnienia reguł opisują konkretny wariant projektu, a nie wszystkie odmiany ACO. Stan dokumentacji i wynik weryfikacji: ' + DATE + '.', size=9.5)
     path = OUT / 'Dokumentacja_ACO_TSP_aktualna.docx'
     d.save(path)

@@ -11,6 +11,11 @@ import tempfile
 COLORS = ('#b77d1b', '#3974c4', '#208e79')
 
 
+def _pl(value, digits=1):
+    """Liczba z polskim przecinkiem dziesiętnym (1.059 czytałoby się jak 1059)."""
+    return f'{value:.{digits}f}'.replace('.', ',')
+
+
 def _series(ax, samples, **kwargs):
     if samples:
         ax.plot([s[0] for s in samples], [s[1] for s in samples], **kwargs)
@@ -24,8 +29,8 @@ def _race_figure(fig, data):
     lengths = [r['length'] or 0 for r in data['results']]
     bars = length_ax.bar(names, lengths, color=COLORS, width=.55)
     for bar, result in zip(bars, data['results']):
-        gap = f" (+{result['gap']:.1f}%)" if result['gap'] is not None else ''
-        label = f"{result['length']:.1f}{gap}" if result['length'] is not None else 'Brak trasy'
+        gap = f" (+{_pl(result['gap'])}%)" if result['gap'] is not None else ''
+        label = f"{_pl(result['length'])}{gap}" if result['length'] is not None else 'Brak trasy'
         length_ax.annotate(label, (bar.get_x() + bar.get_width() / 2, bar.get_height()),
                            xytext=(0, 5), textcoords='offset points', ha='center', fontsize=10)
     if data['optimum'] is not None:
@@ -38,7 +43,7 @@ def _race_figure(fig, data):
     if min(milliseconds) > 0 and max(milliseconds) / min(milliseconds) > 20:
         time_ax.set_yscale('log')
     for bar, value in zip(bars, milliseconds):
-        time_ax.annotate(f'{value:.3f}', (bar.get_x() + bar.get_width() / 2, value),
+        time_ax.annotate(_pl(value, 3), (bar.get_x() + bar.get_width() / 2, value),
                          xytext=(0, 5), textcoords='offset points', ha='center', fontsize=10)
     time_ax.set(title='Rzeczywisty czas obliczeń', ylabel='Czas [ms]')
     time_ax.margins(y=.3)
@@ -58,7 +63,7 @@ def _race_figure(fig, data):
         ax.set_axisbelow(True)
     state = 'zakończony' if data['complete'] else 'w trakcie'
     fig.suptitle(f"Wyścig algorytmów — {state} • {len(data['points']) - 1} punktów pożywienia", fontsize=16)
-    reference = (f"Optimum obliczono osobno w {data['reference_seconds'] * 1000:.2f} ms."
+    reference = (f"Optimum obliczono osobno w {_pl(data['reference_seconds'] * 1000, 2)} ms."
                  if data['optimum_known'] else 'Optimum nie jest znane dla tej mapy.')
     fig.text(.5, .018, f"ACO: {data['aco_iterations']} iter. Czasy: obliczenia, bez animacji i wykresów. " + reference,
              ha='center', fontsize=9, color='#4b5c6a')
@@ -81,9 +86,9 @@ def _closure_figure(fig, data):
     stats_ax.axis('off')
     stats_ax.set_title('Wynik eksperymentu', loc='left')
     recovery = f'{found} iter.' if found is not None else f"Jeszcze nie znaleziono ({data['attempts']} iter.)"
-    cpu = f"{data['recovery_seconds'] * 1000:.3f} ms" if data['recovery_seconds'] is not None else '—'
-    old = f"{data['old_length']:.1f}" if data['old_length'] is not None else '—'
-    new = f"{data['length']:.1f}" if data['length'] is not None else '—'
+    cpu = f"{_pl(data['recovery_seconds'] * 1000, 3)} ms" if data['recovery_seconds'] is not None else '—'
+    old = _pl(data['old_length']) if data['old_length'] is not None else '—'
+    new = _pl(data['length']) if data['length'] is not None else '—'
     lines = [f"Zamknięty odcinek: {data['edge'][0]}–{data['edge'][1]}",
              f'Pierwsze dopuszczalne obejście: {recovery}', f'Obliczenia do obejścia: {cpu}',
              f'Długość przed blokadą: {old}', f'Bieżąca długość po blokadzie: {new}',
@@ -97,6 +102,10 @@ def _closure_figure(fig, data):
             path = [points[j] for j in [*tour, tour[0]]]
             map_ax.plot([p[0] for p in path], [p[1] for p in path], style, color=color, alpha=.8, label=label)
     map_ax.scatter([p[0] for p in points], [p[1] for p in points], s=18, c='#354759', zorder=3)
+    # Numery punktów pozwalają odnaleźć na mapie zamknięty odcinek z opisu.
+    for i, (x, y) in enumerate(points):
+        map_ax.annotate(str(i), (x, y), xytext=(5, 4), textcoords='offset points',
+                        fontsize=9, color='#354759', zorder=6)
     a, b = [points[j] for j in data['edge']]
     map_ax.plot([a[0], b[0]], [a[1], b[1]], color='#cc4f55', lw=3)
     map_ax.scatter([(a[0] + b[0]) / 2], [(a[1] + b[1]) / 2], marker='x', c='#cc4f55', s=80, zorder=5)
